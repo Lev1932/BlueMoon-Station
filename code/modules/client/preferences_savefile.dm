@@ -5,7 +5,10 @@
 //	You do not need to raise this if you are adding new values that have sane defaults.
 //	Only raise this value when changing the meaning/format/name/layout of an existing value
 //	where you would want the updater procs below to run
-#define SAVEFILE_VERSION_MAX	88
+#define SAVEFILE_VERSION_MAX	93
+
+/datum/preferences
+	var/tmp/pending_savefile_version
 
 /// Обычная запись идёт прямо в документ; экспорт и миграции сохраняют путь через savefile.
 
@@ -174,6 +177,17 @@
 
 	if(current_version < 88)
 		dynamic_window_size = initial(dynamic_window_size)
+
+	if(current_version < 89 && path)
+		pending_savefile_version = null
+		var/account_key = player_save_ckey()
+		if(!migrate_personal_album_to_pda_cloud(account_key))
+			// Остальные настройки сохраняются штатно, а перенос повторится при следующей загрузке.
+			pending_savefile_version = 88
+			log_game("Не завершён перенос личного фотоальбома в облако ПДА для [account_key].")
+
+	if(current_version < 93 && isnull(show_in_who))
+		show_in_who = TRUE
 
 /datum/preferences/proc/update_character(current_version, savefile/S)
 	if(current_version < 19)
@@ -535,6 +549,33 @@
 		all_quirks -= "Echolocation"
 		all_quirks |= /datum/quirk/echolocation::name
 
+	if(current_version < 90 && !syndimatic_character_id && path)
+		// Повторное чтение старого слота до пересохранения даёт тот же идентификатор.
+		syndimatic_character_id = rustg_hash_string(RUSTG_HASH_SHA256, "syndimatic/[path]/[default_slot]")
+
+	if(current_version < 91)
+		security_records = normalize_character_record(security_records)
+		medical_records = normalize_character_record(medical_records)
+
+	// Миграция human хвостов в mam_tail.
+	if(current_version < 92)
+		var/old_tail
+		if(S)
+			S["feature_human_tail"] >> old_tail
+		if(istext(old_tail) && length(old_tail) && old_tail != "None")
+			var/existing
+			if(S)
+				S["feature_mam_tail"] >> existing
+			if(isnull(existing) || existing == "None")
+				if(S)
+					S["feature_mam_tail"] << old_tail
+				features["mam_tail"] = old_tail
+		if(S)
+			S["feature_human_tail"] = null
+		features -= "tail_human"
+		if(!features["mam_tail"])
+			features["mam_tail"] = "None"
+
 /datum/preferences/proc/load_path(ckey,filename="preferences.sav")
 	if(!ckey)
 		return
@@ -590,6 +631,8 @@
 
 	. = TRUE
 
+	READ_PLAYER_SAVE(S, document, "show_in_who", show_in_who)
+
 	//general preferences
 	READ_PLAYER_SAVE(S, document, "ooccolor", ooccolor)
 	READ_PLAYER_SAVE(S, document, "aooccolor", aooccolor)
@@ -607,6 +650,22 @@
 	READ_PLAYER_SAVE(S, document, "max_chat_length", max_chat_length)
 	READ_PLAYER_SAVE(S, document, "see_chat_non_mob", see_chat_non_mob)
 	READ_PLAYER_SAVE(S, document, "runechat_anim", runechat_anim)
+	READ_PLAYER_SAVE(S, document, "runechat_speech_fx", runechat_speech_fx)
+	READ_PLAYER_SAVE(S, document, "runechat_lifespan_percent", runechat_lifespan_percent)
+	READ_PLAYER_SAVE(S, document, "runechat_text_size", runechat_text_size)
+	READ_PLAYER_SAVE(S, document, "runechat_font", runechat_font)
+	READ_PLAYER_SAVE(S, document, "runechat_backdrop", runechat_backdrop)
+	READ_PLAYER_SAVE(S, document, "runechat_outline", runechat_outline)
+	READ_PLAYER_SAVE(S, document, "runechat_outline_color", runechat_outline_color)
+	READ_PLAYER_SAVE(S, document, "runechat_opacity", runechat_opacity)
+	READ_PLAYER_SAVE(S, document, "runechat_color_mode", runechat_color_mode)
+	READ_PLAYER_SAVE(S, document, "runechat_custom_color", runechat_custom_color)
+	READ_PLAYER_SAVE(S, document, "runechat_width", runechat_width)
+	READ_PLAYER_SAVE(S, document, "runechat_exit", runechat_exit)
+	READ_PLAYER_SAVE(S, document, "runechat_stack_limit", runechat_stack_limit)
+	READ_PLAYER_SAVE(S, document, "runechat_show_whisper", runechat_show_whisper)
+	READ_PLAYER_SAVE(S, document, "runechat_show_self", runechat_show_self)
+	READ_PLAYER_SAVE(S, document, "runechat_show_icons", runechat_show_icons)
 	READ_PLAYER_SAVE(S, document, "tgui_fancy", tgui_fancy)
 	READ_PLAYER_SAVE(S, document, "tgui_lock", tgui_lock)
 	READ_PLAYER_SAVE(S, document, "tgui_input_mode", tgui_input_mode)
@@ -617,6 +676,7 @@
 	READ_PLAYER_SAVE(S, document, "tgui_panel_state", tgui_panel_state)
 	READ_PLAYER_SAVE(S, document, "character_setup_theme", character_setup_theme)
 	READ_PLAYER_SAVE(S, document, "character_setup_single_view", character_setup_single_view)
+	READ_PLAYER_SAVE(S, document, "character_setup_appearance_split_view", character_setup_appearance_split_view)
 	READ_PLAYER_SAVE(S, document, "character_setup_autosave", character_setup_autosave)
 	READ_PLAYER_SAVE(S, document, "character_setup_preset_autosave", character_setup_preset_autosave)
 	READ_PLAYER_SAVE(S, document, "character_slot_name_replace", character_slot_name_replace)
@@ -627,10 +687,15 @@
 	READ_PLAYER_SAVE(S, document, "adminhelp_windowflash", adminhelp_windowflash)
 	READ_PLAYER_SAVE(S, document, "windownoise", windownoise)
 	READ_PLAYER_SAVE(S, document, "examine_headshots", examine_headshots)
+	READ_PLAYER_SAVE(S, document, "syndimatic_notifications", syndimatic_notifications)
+	READ_PLAYER_SAVE(S, document, "syndimatic_follow_notifications", syndimatic_follow_notifications)
+	READ_PLAYER_SAVE(S, document, "syndimatic_photo_limit", syndimatic_photo_limit)
 	READ_PLAYER_SAVE(S, document, "mood_vignette", mood_vignette)
 	READ_PLAYER_SAVE(S, document, "action_buttons_hide_on_spawn", action_buttons_hide_on_spawn)
 	READ_PLAYER_SAVE(S, document, "action_buttons_screen_locs", action_buttons_screen_locs)
 	READ_PLAYER_SAVE(S, document, "be_special", be_special)
+	var/ghost_antag_preferences_initialized
+	READ_PLAYER_SAVE(S, document, "ghost_antag_preferences_initialized", ghost_antag_preferences_initialized)
 	READ_PLAYER_SAVE(S, document, "antag_opt_in_notice_seen", antag_opt_in_notice_seen)
 
 	//SKYRAT CHANGES BEGIN
@@ -669,6 +734,9 @@
 	READ_PLAYER_SAVE(S, document, "color_presets_hsv", color_presets_hsv) // BLUEMOON ADD
 	READ_PLAYER_SAVE(S, document, "color_presets_matrix", color_presets_matrix) // BLUEMOON ADD
 	READ_PLAYER_SAVE(S, document, "clientfps", clientfps)
+	READ_PLAYER_SAVE(S, document, "sound_reverb", sound_reverb)
+	READ_PLAYER_SAVE(S, document, "sound_volume_master", sound_volume_master)
+	READ_PLAYER_SAVE(S, document, "sound_volume_buttons", sound_volume_buttons)
 	READ_PLAYER_SAVE(S, document, "sound_volume_midi", sound_volume_midi)
 	READ_PLAYER_SAVE(S, document, "sound_volume_ambience", sound_volume_ambience)
 	READ_PLAYER_SAVE(S, document, "sound_volume_ship_ambience", sound_volume_ship_ambience)
@@ -687,6 +755,7 @@
 	READ_PLAYER_SAVE(S, document, "mentor_toggles", mentor_toggles)
 	READ_PLAYER_SAVE(S, document, "parallax", parallax)
 	READ_PLAYER_SAVE(S, document, "ambientocclusion", ambientocclusion)
+	READ_PLAYER_SAVE(S, document, "ash_storm_particles", ash_storm_particles)
 	READ_PLAYER_SAVE(S, document, "lighting_blur", lighting_blur)
 	READ_PLAYER_SAVE(S, document, "multiz_performance", multiz_performance)
 	READ_PLAYER_SAVE(S, document, "multiz_parallax", multiz_parallax)
@@ -699,6 +768,8 @@
 	READ_PLAYER_SAVE(S, document, "widescreenpref", widescreenpref)
 	READ_PLAYER_SAVE(S, document, "fullscreen", fullscreen)
 	READ_PLAYER_SAVE(S, document, "long_strip_menu", long_strip_menu)
+	READ_PLAYER_SAVE(S, document, "amplify_department_radio", amplify_department_radio)
+	READ_PLAYER_SAVE(S, document, "alt_click_turf_mode", alt_click_turf_mode)
 	// не right_click_menu: под ним тест-мерж записал «сразу действие» всем, кто не выбирал
 	READ_PLAYER_SAVE(S, document, "right_click_mode", right_click_choice)
 	READ_PLAYER_SAVE(S, document, "right_click_notice_seen", right_click_notice_seen)
@@ -786,7 +857,7 @@
 	chat_on_map_looc = sanitize_integer(chat_on_map_looc, 0, 1, initial(chat_on_map_looc))
 	max_chat_length = sanitize_integer(max_chat_length, 1, CHAT_MESSAGE_MAX_LENGTH, initial(max_chat_length))
 	see_chat_non_mob = sanitize_integer(see_chat_non_mob, 0, 1, initial(see_chat_non_mob))
-	runechat_anim = sanitize_integer(runechat_anim, RUNECHAT_ANIM_NONE, RUNECHAT_ANIM_TYPEWRITER, initial(runechat_anim))
+	sanitize_runechat_prefs()
 	tgui_fancy = sanitize_integer(tgui_fancy, 0, 1, initial(tgui_fancy))
 	tgui_lock = sanitize_integer(tgui_lock, 0, 1, initial(tgui_lock))
 	tgui_input_mode	= sanitize_integer(tgui_input_mode, 0, 1, initial(tgui_input_mode))
@@ -797,6 +868,7 @@
 	tgui_panel_state = sanitize_text(tgui_panel_state, initial(tgui_panel_state))
 	character_setup_theme = valid_setup_theme(character_setup_theme) ? character_setup_theme : initial(character_setup_theme)
 	character_setup_single_view = sanitize_integer(character_setup_single_view, FALSE, TRUE, initial(character_setup_single_view))
+	character_setup_appearance_split_view = sanitize_integer(character_setup_appearance_split_view, FALSE, TRUE, initial(character_setup_appearance_split_view))
 	character_setup_autosave = sanitize_integer(character_setup_autosave, FALSE, TRUE, initial(character_setup_autosave))
 	character_setup_preset_autosave = sanitize_integer(character_setup_preset_autosave, FALSE, TRUE, initial(character_setup_preset_autosave))
 	character_slot_name_replace = sanitize_integer(character_slot_name_replace, FALSE, TRUE, initial(character_slot_name_replace))
@@ -837,6 +909,9 @@
 	adminhelp_windowflash = sanitize_integer(adminhelp_windowflash, 0, 1, initial(adminhelp_windowflash))
 	windownoise = sanitize_integer(windownoise, 0, 1, initial(windownoise))
 	examine_headshots = sanitize_integer(examine_headshots, 0, 1, initial(examine_headshots))
+	syndimatic_notifications = sanitize_integer(syndimatic_notifications, FALSE, TRUE, initial(syndimatic_notifications))
+	syndimatic_follow_notifications = sanitize_integer(syndimatic_follow_notifications, FALSE, TRUE, initial(syndimatic_follow_notifications))
+	syndimatic_photo_limit = sanitize_integer(syndimatic_photo_limit, 0, SYNDIMATIC_TIER_2_LIMIT, initial(syndimatic_photo_limit))
 	mood_vignette = sanitize_integer(mood_vignette, 0, 1, initial(mood_vignette))
 	action_buttons_hide_on_spawn = sanitize_integer(action_buttons_hide_on_spawn, 0, 1, initial(action_buttons_hide_on_spawn))
 	default_slot = sanitize_integer(default_slot, 1, max_save_slots, initial(default_slot))
@@ -845,6 +920,9 @@
 	custom_colors = sanitize_integer(custom_colors, 0, 16777215, initial(custom_colors))
 	deadmin = sanitize_integer(deadmin, 0, 16777215, initial(deadmin))
 	clientfps = sanitize_clientfps(clientfps)
+	sound_reverb = sanitize_integer(sound_reverb, 0, 1, initial(sound_reverb))
+	sound_volume_master = sanitize_integer(sound_volume_master, 0, 100, initial(sound_volume_master))
+	sound_volume_buttons = sanitize_integer(sound_volume_buttons, 0, 100, initial(sound_volume_buttons))
 	sound_volume_midi = sanitize_integer(sound_volume_midi, 0, 100, initial(sound_volume_midi))
 	sound_volume_ambience = sanitize_integer(sound_volume_ambience, 0, 100, initial(sound_volume_ambience))
 	sound_volume_ship_ambience = sanitize_integer(sound_volume_ship_ambience, 0, 100, initial(sound_volume_ship_ambience))
@@ -864,6 +942,7 @@
 	preferred_chaos_level = sanitize_integer(preferred_chaos_level, 0, 3, 2)
 	parallax = sanitize_integer(parallax, PARALLAX_DISABLE, PARALLAX_INSANE, null)
 	ambientocclusion = sanitize_integer(ambientocclusion, 0, 1, initial(ambientocclusion))
+	ash_storm_particles = sanitize_integer(ash_storm_particles, FALSE, TRUE, initial(ash_storm_particles))
 	lighting_blur = sanitize_integer(lighting_blur, LIGHTING_BLUR_MIN, LIGHTING_BLUR_MAX, LIGHTING_BLUR_DEFAULT)
 	multiz_performance = sanitize_integer(multiz_performance, MULTIZ_PERFORMANCE_DISABLE, MAX_EXPECTED_Z_DEPTH - 1, initial(multiz_performance))
 	multiz_parallax = sanitize_integer(multiz_parallax, 0, 1, initial(multiz_parallax))
@@ -875,6 +954,8 @@
 	widescreenpref = sanitize_integer(widescreenpref, 0, 1, initial(widescreenpref))
 	fullscreen = sanitize_integer(fullscreen, 0, 1, initial(fullscreen))
 	long_strip_menu = sanitize_integer(long_strip_menu, 0, 1, initial(long_strip_menu))
+	amplify_department_radio = sanitize_integer(amplify_department_radio, FALSE, TRUE, initial(amplify_department_radio))
+	alt_click_turf_mode = sanitize_integer(alt_click_turf_mode, ALT_CLICK_TURF_ALWAYS, ALT_CLICK_TURF_NEVER, initial(alt_click_turf_mode))
 	// не sanitize_integer: переданный null включает его дефолт 0, и невыбравший получает «сразу действие»
 	if(!(right_click_choice in list(RIGHT_CLICK_MODE_ACTION, RIGHT_CLICK_MODE_MENU, RIGHT_CLICK_MODE_NATIVE)))
 		right_click_choice = null
@@ -892,6 +973,16 @@
 	ghost_others = sanitize_inlist(ghost_others, GLOB.ghost_others_options, GHOST_OTHERS_DEFAULT_OPTION)
 	menuoptions = SANITIZE_LIST(menuoptions)
 	be_special = SANITIZE_LIST(be_special)
+	if(!ghost_antag_preferences_initialized)
+		// Keep old accounts eligible for the same ghost polls on their first load.
+		if(ROLE_ALIEN in be_special)
+			var/alien_priority = be_special[ROLE_ALIEN]
+			be_special[ROLE_NIGHTMARE] = isnull(alien_priority) ? ANTAG_PRIORITY_LOW : alien_priority
+		if(ROLE_TRAITOR in be_special)
+			var/traitor_priority = be_special[ROLE_TRAITOR]
+			be_special[ROLE_FUGITIVE] = isnull(traitor_priority) ? ANTAG_PRIORITY_LOW : traitor_priority
+		be_special[ROLE_SWARMER] = ANTAG_PRIORITY_HIGH
+		be_special[ROLE_GLITCH] = ANTAG_PRIORITY_HIGH
 	screenshake = sanitize_integer(screenshake, 0, 800, initial(screenshake))
 	damagescreenshake = sanitize_integer(damagescreenshake, 0, 2, initial(damagescreenshake))
 	autostand = sanitize_integer(autostand, 0, 1, initial(autostand))
@@ -1121,6 +1212,26 @@
 	single_pref_queue = addtimer(CALLBACK(src, PROC_REF(flush_single_prefs), TRUE), PREF_SINGLE_SAVE_DEBOUNCE, TIMER_STOPPABLE)
 	return TRUE
 
+/// Настройки рунчата из сейва и из окна настроек. Старые сейвы без ключей получают значения по умолчанию.
+/datum/preferences/proc/sanitize_runechat_prefs()
+	runechat_anim = sanitize_integer(runechat_anim, RUNECHAT_ANIM_NONE, RUNECHAT_ANIM_LAST, initial(runechat_anim))
+	runechat_speech_fx = sanitize_integer(runechat_speech_fx, FALSE, TRUE, initial(runechat_speech_fx))
+	runechat_lifespan_percent = sanitize_integer(runechat_lifespan_percent, RUNECHAT_LIFESPAN_PERCENT_MIN, RUNECHAT_LIFESPAN_PERCENT_MAX, initial(runechat_lifespan_percent))
+	runechat_text_size = sanitize_integer(runechat_text_size, RUNECHAT_SIZE_SMALL, RUNECHAT_SIZE_LARGE, initial(runechat_text_size))
+	runechat_font = sanitize_integer(runechat_font, RUNECHAT_FONT_DEFAULT, RUNECHAT_FONT_TINY5, initial(runechat_font))
+	runechat_backdrop = sanitize_integer(runechat_backdrop, RUNECHAT_BACKDROP_NONE, RUNECHAT_BACKDROP_PLATE, initial(runechat_backdrop))
+	runechat_outline = sanitize_integer(runechat_outline, 0, RUNECHAT_OUTLINE_MAX, initial(runechat_outline))
+	runechat_outline_color = sanitize_integer(runechat_outline_color, RUNECHAT_OUTLINE_BLACK, RUNECHAT_OUTLINE_WHITE, initial(runechat_outline_color))
+	runechat_opacity = sanitize_integer(runechat_opacity, RUNECHAT_OPACITY_MIN, RUNECHAT_OPACITY_MAX, initial(runechat_opacity))
+	runechat_color_mode = sanitize_integer(runechat_color_mode, RUNECHAT_COLOR_NAME, RUNECHAT_COLOR_MUTED, initial(runechat_color_mode))
+	runechat_custom_color = sanitize_hexcolor(runechat_custom_color, 6, TRUE, initial(runechat_custom_color))
+	runechat_width = sanitize_integer(runechat_width, RUNECHAT_WIDTH_NARROW, RUNECHAT_WIDTH_WIDE, initial(runechat_width))
+	runechat_exit = sanitize_integer(runechat_exit, RUNECHAT_EXIT_FADE, RUNECHAT_EXIT_LAST, initial(runechat_exit))
+	runechat_stack_limit = sanitize_integer(runechat_stack_limit, RUNECHAT_STACK_UNLIMITED, RUNECHAT_STACK_MAX, initial(runechat_stack_limit))
+	runechat_show_whisper = sanitize_integer(runechat_show_whisper, FALSE, TRUE, initial(runechat_show_whisper))
+	runechat_show_self = sanitize_integer(runechat_show_self, FALSE, TRUE, initial(runechat_show_self))
+	runechat_show_icons = sanitize_integer(runechat_show_icons, FALSE, TRUE, initial(runechat_show_icons))
+
 /// Кладёт в буфер склейки один корневой ключ префов, беря значение из одноимённой переменной
 /// датума: звать после присваивания, только для скаляров и ключей без преобразований.
 /datum/preferences/proc/save_pref_var(var_name, key)
@@ -1295,7 +1406,9 @@ GLOBAL_VAR(player_save_migration_timer)
 		S.cd = "/"
 	write_pending_single_prefs(S, document)
 
-	WRITE_PLAYER_SAVE(S, document, "version" , SAVEFILE_VERSION_MAX)		//updates (or failing that the sanity checks) will ensure data is not invalid at load. Assume up-to-date
+	WRITE_PLAYER_SAVE(S, document, "version", (pending_savefile_version || SAVEFILE_VERSION_MAX))
+
+	WRITE_PLAYER_SAVE(S, document, "show_in_who", show_in_who)
 
 	//general preferences
 	WRITE_PLAYER_SAVE(S, document, "ooccolor", ooccolor)
@@ -1314,6 +1427,22 @@ GLOBAL_VAR(player_save_migration_timer)
 	WRITE_PLAYER_SAVE(S, document, "max_chat_length", max_chat_length)
 	WRITE_PLAYER_SAVE(S, document, "see_chat_non_mob", see_chat_non_mob)
 	WRITE_PLAYER_SAVE(S, document, "runechat_anim", runechat_anim)
+	WRITE_PLAYER_SAVE(S, document, "runechat_speech_fx", runechat_speech_fx)
+	WRITE_PLAYER_SAVE(S, document, "runechat_lifespan_percent", runechat_lifespan_percent)
+	WRITE_PLAYER_SAVE(S, document, "runechat_text_size", runechat_text_size)
+	WRITE_PLAYER_SAVE(S, document, "runechat_font", runechat_font)
+	WRITE_PLAYER_SAVE(S, document, "runechat_backdrop", runechat_backdrop)
+	WRITE_PLAYER_SAVE(S, document, "runechat_outline", runechat_outline)
+	WRITE_PLAYER_SAVE(S, document, "runechat_outline_color", runechat_outline_color)
+	WRITE_PLAYER_SAVE(S, document, "runechat_opacity", runechat_opacity)
+	WRITE_PLAYER_SAVE(S, document, "runechat_color_mode", runechat_color_mode)
+	WRITE_PLAYER_SAVE(S, document, "runechat_custom_color", runechat_custom_color)
+	WRITE_PLAYER_SAVE(S, document, "runechat_width", runechat_width)
+	WRITE_PLAYER_SAVE(S, document, "runechat_exit", runechat_exit)
+	WRITE_PLAYER_SAVE(S, document, "runechat_stack_limit", runechat_stack_limit)
+	WRITE_PLAYER_SAVE(S, document, "runechat_show_whisper", runechat_show_whisper)
+	WRITE_PLAYER_SAVE(S, document, "runechat_show_self", runechat_show_self)
+	WRITE_PLAYER_SAVE(S, document, "runechat_show_icons", runechat_show_icons)
 	WRITE_PLAYER_SAVE(S, document, "tgui_fancy", tgui_fancy)
 	WRITE_PLAYER_SAVE(S, document, "tgui_lock", tgui_lock)
 	WRITE_PLAYER_SAVE(S, document, "tgui_input_mode", tgui_input_mode)
@@ -1323,6 +1452,7 @@ GLOBAL_VAR(player_save_migration_timer)
 	WRITE_PLAYER_SAVE(S, document, "tgui_panel_theme", tgui_panel_theme)
 	WRITE_PLAYER_SAVE(S, document, "tgui_panel_state", tgui_panel_state)
 	WRITE_PLAYER_SAVE(S, document, "character_setup_single_view", character_setup_single_view)
+	WRITE_PLAYER_SAVE(S, document, "character_setup_appearance_split_view", character_setup_appearance_split_view)
 	WRITE_PLAYER_SAVE(S, document, "character_setup_autosave", character_setup_autosave)
 	WRITE_PLAYER_SAVE(S, document, "character_setup_preset_autosave", character_setup_preset_autosave)
 	WRITE_PLAYER_SAVE(S, document, "character_slot_name_replace", character_slot_name_replace)
@@ -1337,6 +1467,7 @@ GLOBAL_VAR(player_save_migration_timer)
 	// Одиночный путь кладёт в буфер уже санитизированный список - пишем тем же видом.
 	WRITE_PLAYER_SAVE(S, document, "action_buttons_screen_locs", sanitize_action_button_positions(action_buttons_screen_locs))
 	WRITE_PLAYER_SAVE(S, document, "be_special", be_special)
+	WRITE_PLAYER_SAVE(S, document, "ghost_antag_preferences_initialized", TRUE)
 	WRITE_PLAYER_SAVE(S, document, "antag_opt_in_notice_seen", antag_opt_in_notice_seen)
 	WRITE_PLAYER_SAVE(S, document, "default_slot", default_slot)
 	WRITE_PLAYER_SAVE(S, document, "toggles", toggles)
@@ -1366,6 +1497,9 @@ GLOBAL_VAR(player_save_migration_timer)
 	WRITE_PLAYER_SAVE(S, document, "color_presets_hsv", color_presets_hsv) // BLUEMOON ADD
 	WRITE_PLAYER_SAVE(S, document, "color_presets_matrix", color_presets_matrix) // BLUEMOON ADD
 	WRITE_PLAYER_SAVE(S, document, "clientfps", clientfps)
+	WRITE_PLAYER_SAVE(S, document, "sound_reverb", sound_reverb)
+	WRITE_PLAYER_SAVE(S, document, "sound_volume_master", sound_volume_master)
+	WRITE_PLAYER_SAVE(S, document, "sound_volume_buttons", sound_volume_buttons)
 	WRITE_PLAYER_SAVE(S, document, "sound_volume_midi", sound_volume_midi)
 	WRITE_PLAYER_SAVE(S, document, "sound_volume_ambience", sound_volume_ambience)
 	WRITE_PLAYER_SAVE(S, document, "sound_volume_ship_ambience", sound_volume_ship_ambience)
@@ -1384,6 +1518,7 @@ GLOBAL_VAR(player_save_migration_timer)
 	WRITE_PLAYER_SAVE(S, document, "mentor_toggles", mentor_toggles)
 	WRITE_PLAYER_SAVE(S, document, "parallax", parallax)
 	WRITE_PLAYER_SAVE(S, document, "ambientocclusion", ambientocclusion)
+	WRITE_PLAYER_SAVE(S, document, "ash_storm_particles", ash_storm_particles)
 	WRITE_PLAYER_SAVE(S, document, "lighting_blur", lighting_blur)
 	WRITE_PLAYER_SAVE(S, document, "multiz_performance", multiz_performance)
 	WRITE_PLAYER_SAVE(S, document, "multiz_parallax", multiz_parallax)
@@ -1414,6 +1549,8 @@ GLOBAL_VAR(player_save_migration_timer)
 	WRITE_PLAYER_SAVE(S, document, "widescreenpref", widescreenpref)
 	WRITE_PLAYER_SAVE(S, document, "fullscreen", fullscreen)
 	WRITE_PLAYER_SAVE(S, document, "long_strip_menu", long_strip_menu)
+	WRITE_PLAYER_SAVE(S, document, "amplify_department_radio", amplify_department_radio)
+	WRITE_PLAYER_SAVE(S, document, "alt_click_turf_mode", alt_click_turf_mode)
 	WRITE_PLAYER_SAVE(S, document, "right_click_mode", right_click_choice)
 	WRITE_PLAYER_SAVE(S, document, "right_click_notice_seen", right_click_notice_seen)
 	WRITE_PLAYER_SAVE(S, document, "shift_right_click_mode", shift_right_click_choice)
@@ -1452,6 +1589,9 @@ GLOBAL_VAR(player_save_migration_timer)
 	WRITE_PLAYER_SAVE(S, document, "new_character_creator", new_character_creator)
 	WRITE_PLAYER_SAVE(S, document, "view_pixelshift", view_pixelshift)
 	WRITE_PLAYER_SAVE(S, document, "examine_headshots", examine_headshots)
+	WRITE_PLAYER_SAVE(S, document, "syndimatic_notifications", syndimatic_notifications)
+	WRITE_PLAYER_SAVE(S, document, "syndimatic_follow_notifications", syndimatic_follow_notifications)
+	WRITE_PLAYER_SAVE(S, document, "syndimatic_photo_limit", syndimatic_photo_limit)
 
 	//SKYRAT CHANGES BEGIN
 	WRITE_PLAYER_SAVE(S, document, "see_chat_emotes", see_chat_emotes)
@@ -1568,7 +1708,6 @@ GLOBAL_VAR(player_save_migration_timer)
 "mcolor2" = "FFFFFF",
 "mcolor3" = "FFFFFF",
 "tail_lizard" = "Smooth",
-"tail_human" = "None",
 "snout" = "Round",
 "horns" = "None",
 "horns_color" = "85615a",
@@ -1605,6 +1744,9 @@ GLOBAL_VAR(player_save_migration_timer)
 "cock_length" = COCK_SIZE_DEF,
 "cock_diameter_ratio" = COCK_DIAMETER_RATIO_DEF,
 "cock_dynamic_size" = FALSE,
+"cock_sprite_size" = COCK_SPRITE_SIZE_AUTO,
+"cock_flaccid_sprite_size" = COCK_SPRITE_SIZE_AUTO,
+"cock_erect_sprite_size" = COCK_SPRITE_SIZE_AUTO,
 "cock_flaccid_length" = COCK_SIZE_DEF,
 "cock_flaccid_width" = COCK_SIZE_DEF * COCK_DIAMETER_RATIO_DEF,
 "cock_erect_length" = COCK_SIZE_DEF,
@@ -1671,10 +1813,14 @@ GLOBAL_VAR(player_save_migration_timer)
 "ipc_antenna" = "None",
 "flavor_text" = "",
 "silicon_flavor_text" = "",
+"auto_borg_headshot" = TRUE,
 "ooc_notes" = "",
 "ass_photo" = "",
 "meat_type" = "Mammalian",
 "body_model" = MALE,
+"vox_body_model" = "BlueMoon", // Bluemoon ADD
+"vox_body_color" = VOX_BODY_COLOR_DEFAULT, // Bluemoon ADD
+"vox_paradise_skin_tone" = VOX_PARADISE_SKIN_TONE_DEFAULT, // Bluemoon ADD
 "body_size" = RESIZE_DEFAULT_SIZE,
 "fuzzy" = FALSE,
 "color_scheme" = OLD_CHARACTER_COLORING,
@@ -1710,16 +1856,24 @@ GLOBAL_VAR(player_save_migration_timer)
 	//Character
 	READ_PLAYER_SAVE(S, document, "real_name", real_name)
 	READ_PLAYER_SAVE(S, document, "character_slot_name", character_slot_name)
+	READ_PLAYER_SAVE(S, document, "syndimatic_character_id", syndimatic_character_id)
 	READ_PLAYER_SAVE(S, document, "nameless", nameless)
 	READ_PLAYER_SAVE(S, document, "custom_species", custom_species)
 	READ_PLAYER_SAVE(S, document, "name_is_always_random", be_random_name)
 	READ_PLAYER_SAVE(S, document, "body_is_always_random", be_random_body)
 	READ_PLAYER_SAVE(S, document, "gender", gender)
 	READ_PLAYER_SAVE(S, document, "body_model", features["body_model"])
+	READ_PLAYER_SAVE(S, document, "feature_vox_torso", features["vox_body_model"]) // Bluemoon ADD: Retain the old save key for existing Vox selections.
+	READ_PLAYER_SAVE(S, document, "feature_vox_body_color", features["vox_body_color"]) // Bluemoon ADD
+	READ_PLAYER_SAVE(S, document, "feature_vox_paradise_skin_tone", features["vox_paradise_skin_tone"]) // Bluemoon ADD
 	READ_PLAYER_SAVE(S, document, "body_size", features["body_size"])
+	READ_PLAYER_SAVE(S, document, "character_height", features["character_height"])
 	READ_PLAYER_SAVE(S, document, "normalized_size", features["normalized_size"])
 	READ_PLAYER_SAVE(S, document, "feature_fuzzy", features["fuzzy"])
 	READ_PLAYER_SAVE(S, document, "age", age)
+	blood_type = BLOOD_TYPE_RANDOM
+	READ_PLAYER_SAVE(S, document, "blood_type", blood_type)
+	blood_type = sanitize_inlist(blood_type, GLOB.regular_bloods, BLOOD_TYPE_RANDOM)
 	READ_PLAYER_SAVE(S, document, "hair_color", hair_color)
 	READ_PLAYER_SAVE(S, document, "facial_hair_color", facial_hair_color)
 	READ_PLAYER_SAVE(S, document, "eye_type", eye_type)
@@ -1731,6 +1885,12 @@ GLOBAL_VAR(player_save_migration_timer)
 	READ_PLAYER_SAVE(S, document, "facial_style_name", facial_hair_style)
 	READ_PLAYER_SAVE(S, document, "grad_style", grad_style)
 	READ_PLAYER_SAVE(S, document, "grad_color", grad_color)
+	hair_paint = null
+	facial_hair_paint = null
+	READ_PLAYER_SAVE(S, document, "hair_paint", hair_paint)
+	READ_PLAYER_SAVE(S, document, "facial_hair_paint", facial_hair_paint)
+	hair_paint = hair_paint_sanitize(hair_paint)
+	facial_hair_paint = hair_paint_sanitize(facial_hair_paint, TRUE)
 	READ_PLAYER_SAVE(S, document, "underwear", underwear)
 	READ_PLAYER_SAVE(S, document, "undie_color", undie_color)
 	READ_PLAYER_SAVE(S, document, "undershirt", undershirt)
@@ -1750,7 +1910,6 @@ GLOBAL_VAR(player_save_migration_timer)
 	READ_PLAYER_SAVE(S, document, "feature_lizard_frills", features["frills"])
 	READ_PLAYER_SAVE(S, document, "feature_lizard_spines", features["spines"])
 	READ_PLAYER_SAVE(S, document, "feature_lizard_legs", features["legs"])
-	READ_PLAYER_SAVE(S, document, "feature_human_tail", features["tail_human"])
 	READ_PLAYER_SAVE(S, document, "feature_human_ears", features["ears"])
 	READ_PLAYER_SAVE(S, document, "feature_deco_wings", features["deco_wings"])
 	READ_PLAYER_SAVE(S, document, "feature_insect_wings", features["insect_wings"])
@@ -1776,6 +1935,9 @@ GLOBAL_VAR(player_save_migration_timer)
 	READ_PLAYER_SAVE(S, document, "scars3", scars_list["3"])
 	READ_PLAYER_SAVE(S, document, "scars4", scars_list["4"])
 	READ_PLAYER_SAVE(S, document, "scars5", scars_list["5"])
+	var/nif_data
+	READ_PLAYER_SAVE(S, document, "nif_persistent_data", nif_data)
+	nif_persistent_data = istext(nif_data) ? nif_data : null
 	var/limbmodstr
 	READ_PLAYER_SAVE(S, document, "modified_limbs", limbmodstr)
 	if(length(limbmodstr))
@@ -1851,10 +2013,14 @@ GLOBAL_VAR(player_save_migration_timer)
 	job_preferences = SANITIZE_LIST(job_preferences)
 	READ_PLAYER_SAVE(S, document, "pda_theme", pda_theme)
 
-	// Панель эмоций
+	// Избранные эмоции
 	READ_PLAYER_SAVE(S, document, "custom_emote_panel", custom_emote_panel)
 	READ_PLAYER_SAVE(S, document, "custom_emote_groups", custom_emote_groups)
 	READ_PLAYER_SAVE(S, document, "custom_emote_chat_order", custom_emote_chat_order)
+	custom_emote_chat_panel = null
+	custom_emote_sync = FALSE
+	READ_PLAYER_SAVE(S, document, "custom_emote_chat_panel", custom_emote_chat_panel)
+	READ_PLAYER_SAVE(S, document, "custom_emote_sync", custom_emote_sync)
 
 	//Quirks
 	READ_PLAYER_SAVE(S, document, "all_quirks", all_quirks)
@@ -1871,8 +2037,14 @@ GLOBAL_VAR(player_save_migration_timer)
 	READ_PLAYER_SAVE(S, document, "feature_genitals_use_skintone", features["genitals_use_skintone"])
 	READ_PLAYER_SAVE(S, document, "feature_mcolor2", features["mcolor2"])
 	READ_PLAYER_SAVE(S, document, "feature_mcolor3", features["mcolor3"])
-	// note safe json decode will runtime the first time it migrates but this is fine and it solves itself don't worry about it if you see it error
-	features["mam_body_markings"] = safe_json_decode(PLAYER_SAVE_VALUE(S, document, "feature_mam_body_markings"))
+	var/saved_markings = PLAYER_SAVE_VALUE(S, document, "feature_mam_body_markings")
+	if(!islist(saved_markings))
+		saved_markings = safe_json_decode(saved_markings)
+	features["mam_body_markings"] = appearance_paint_copy_markings(saved_markings, validate = TRUE)
+	READ_PLAYER_SAVE(S, document, "feature_appearance_paint", features["appearance_paint"])
+	features["appearance_paint"] = appearance_paint_accessory_records(features["appearance_paint"])
+	READ_PLAYER_SAVE(S, document, "feature_wings", features["wings"])
+	features["wings"] = sanitize_inlist(features["wings"], GLOB.r_wings_list, "None")
 	features["emissive_parts"] = safe_json_decode(PLAYER_SAVE_VALUE(S, document, "feature_emissive_parts"))
 	READ_PLAYER_SAVE(S, document, "feature_mam_tail", features["mam_tail"])
 	READ_PLAYER_SAVE(S, document, "feature_mam_ears", features["mam_ears"])
@@ -1891,6 +2063,9 @@ GLOBAL_VAR(player_save_migration_timer)
 	READ_PLAYER_SAVE(S, document, "feature_cock_length", features["cock_length"])
 	READ_PLAYER_SAVE(S, document, "feature_cock_diameter_ratio", features["cock_diameter_ratio"]) //Why is this in the features but not a fucking option
 	READ_PLAYER_SAVE(S, document, "feature_cock_dynamic_size", features["cock_dynamic_size"])
+	READ_PLAYER_SAVE(S, document, "feature_cock_sprite_size", features["cock_sprite_size"])
+	READ_PLAYER_SAVE(S, document, "feature_cock_flaccid_sprite_size", features["cock_flaccid_sprite_size"])
+	READ_PLAYER_SAVE(S, document, "feature_cock_erect_sprite_size", features["cock_erect_sprite_size"])
 	READ_PLAYER_SAVE(S, document, "feature_cock_flaccid_length", features["cock_flaccid_length"])
 	READ_PLAYER_SAVE(S, document, "feature_cock_flaccid_width", features["cock_flaccid_width"])
 	READ_PLAYER_SAVE(S, document, "feature_cock_erect_length", features["cock_erect_length"])
@@ -1958,6 +2133,7 @@ GLOBAL_VAR(player_save_migration_timer)
 	// Flavor texts, Made into a standard.
 	READ_PLAYER_SAVE(S, document, "feature_flavor_text", features["flavor_text"])
 	READ_PLAYER_SAVE(S, document, "feature_silicon_flavor_text", features["silicon_flavor_text"])
+	READ_PLAYER_SAVE(S, document, "feature_auto_borg_headshot", features["auto_borg_headshot"])
 	READ_PLAYER_SAVE(S, document, "feature_ooc_notes", features["ooc_notes"])
 	READ_PLAYER_SAVE(S, document, "feature_ass_photo", features["ass_photo"])
 
@@ -2142,9 +2318,12 @@ GLOBAL_VAR(player_save_migration_timer)
 	//Sanitize
 
 	real_name = reject_bad_name(real_name, TRUE)
-	character_slot_name = copytext_char(trimtext(strip_control_chars(sanitize_text(character_slot_name))), 1, MAX_NAME_LEN + 1)
+	character_slot_name = player_save_slot_name(character_slot_name)
 	gender = sanitize_gender(gender, TRUE, TRUE)
 	features["body_model"] = sanitize_gender(features["body_model"], FALSE, FALSE, gender == FEMALE ? FEMALE : MALE)
+	features["vox_body_model"] = resolve_vox_body_model(features["vox_body_model"]) // Bluemoon ADD
+	features["vox_body_color"] = sanitize_vox_body_color(features["vox_body_color"]) // Bluemoon ADD
+	features["vox_paradise_skin_tone"] = resolve_vox_paradise_skin_tone(features["vox_paradise_skin_tone"]) // Bluemoon ADD
 	if(!real_name)
 		real_name = random_unique_name(gender)
 	custom_species = reject_bad_name(custom_species, TRUE)
@@ -2203,7 +2382,7 @@ GLOBAL_VAR(player_save_migration_timer)
 	uplink_spawn_loc = sanitize_inlist(uplink_spawn_loc, GLOB.uplink_spawn_loc_list, initial(uplink_spawn_loc))
 	features["mcolor"] = sanitize_hexcolor(features["mcolor"], 6, FALSE)
 	features["tail_lizard"] = sanitize_inlist(features["tail_lizard"], GLOB.tails_list_lizard)
-	features["tail_human"] = sanitize_inlist(features["tail_human"], GLOB.tails_list_human)
+	features["mam_tail"] = sanitize_inlist(features["mam_tail"], GLOB.mam_tails_list, "None")
 	features["snout"] = sanitize_inlist(features["snout"], GLOB.snouts_list)
 	features["horns"] = sanitize_inlist(features["horns"], GLOB.horns_list)
 	features["ears"] = sanitize_inlist(features["ears"], GLOB.ears_list)
@@ -2233,6 +2412,7 @@ GLOBAL_VAR(player_save_migration_timer)
 	if(!size_max)
 		size_max = CONFIG_GET(number/body_size_max)
 	features["body_size"] = sanitize_num_clamp(features["body_size"], size_min, size_max, RESIZE_DEFAULT_SIZE, 0.0001)
+	features["character_height"] = sanitize_inlist(features["character_height"], GLOB.character_height_presets, CHARACTER_HEIGHT_AVERAGE)
 	features["normalized_size"] = sanitize_num_clamp(features["normalized_size"], max(size_min, 0.81), min(size_max, 1.2), RESIZE_NORMAL, 0.0001)
 
 	var/static/list/B_sizes
@@ -2271,6 +2451,9 @@ GLOBAL_VAR(player_save_migration_timer)
 	features["cock_length"] = sanitize_integer(features["cock_length"], min_D, max_D, COCK_SIZE_DEF)
 	features["cock_diameter_ratio"] = sanitize_num_clamp(features["cock_diameter_ratio"], min_diameter_ratio, max_diameter_ratio, COCK_DIAMETER_RATIO_DEF) // BLUEMOON EDIT - sanitize_integer заменён на sanitize_num_clamp, т.к. первый округляет значения, а по условиям округление не подходит
 	features["cock_dynamic_size"] = sanitize_integer(features["cock_dynamic_size"], 0, 1, FALSE)
+	features["cock_sprite_size"] = sanitize_inlist(features["cock_sprite_size"], GLOB.cock_sprite_sizes, COCK_SPRITE_SIZE_AUTO)
+	features["cock_flaccid_sprite_size"] = sanitize_inlist(features["cock_flaccid_sprite_size"], GLOB.cock_sprite_sizes, COCK_SPRITE_SIZE_AUTO)
+	features["cock_erect_sprite_size"] = sanitize_inlist(features["cock_erect_sprite_size"], GLOB.cock_sprite_sizes, COCK_SPRITE_SIZE_AUTO)
 	features["cock_flaccid_length"] = sanitize_integer(features["cock_flaccid_length"], min_D, max_D, features["cock_length"])
 	features["cock_erect_length"] = sanitize_integer(features["cock_erect_length"], min_D, max_D, features["cock_length"])
 	features["cock_flaccid_width"] = sanitize_num_clamp(features["cock_flaccid_width"], 0.1, max_D, features["cock_length"] * features["cock_diameter_ratio"])
@@ -2304,14 +2487,15 @@ GLOBAL_VAR(player_save_migration_timer)
 		custom_speech_verb = GLOB.speech_verbs[1]
 	custom_tongue = sanitize_inlist(custom_tongue, GLOB.roundstart_tongues, "default")
 
-	security_records = copytext_char(security_records, 1, MAX_FLAVOR_LEN)
-	medical_records = copytext_char(medical_records, 1, MAX_FLAVOR_LEN)
+	security_records = istext(security_records) ? security_records : ""
+	medical_records = istext(medical_records) ? medical_records : ""
 
 	features["flavor_text"]	= copytext_char(features["flavor_text"], 1, MAX_FLAVOR_LEN)
 	features["naked_flavor_text"] = copytext_char(features["naked_flavor_text"], 1, MAX_FLAVOR_LEN) //SPLURT edit
 	features["custom_deathgasp"] = copytext_char(features["custom_deathgasp"], 1, MAX_DEATHGASP_LEN) // BLUEMOON ADD - пользовательский эмоут смерти
 	features["custom_deathsound"] = copytext_char(features["custom_deathsound"], 1, MAX_DEATHGASP_LEN) // BLUEMOON ADD - пользовательский эмоут смерти
 	features["silicon_flavor_text"] = copytext_char(features["silicon_flavor_text"], 1, MAX_FLAVOR_LEN)
+	features["auto_borg_headshot"] = sanitize_integer(features["auto_borg_headshot"], FALSE, TRUE, TRUE)
 	features["custom_species_lore"] = copytext_char(features["custom_species_lore"], 1, MAX_FLAVOR_LEN) //SPLURT edit
 	features["ooc_notes"] = copytext_char(features["ooc_notes"], 1, MAX_FLAVOR_LEN)
 	features["ass_photo"] = sanitize_text(features["ass_photo"])
@@ -2387,7 +2571,14 @@ GLOBAL_VAR(player_save_migration_timer)
 	// Очищаем старые названия эмоций, чтобы их снова можно было переименовать и удалить.
 	custom_emote_panel = sanitize_custom_emote_panel(custom_emote_panel)
 	custom_emote_groups = sanitize_custom_emote_groups(custom_emote_groups)
-	custom_emote_chat_order = sanitize_custom_emote_chat_order(custom_emote_chat_order, custom_emote_panel)
+	if(isnull(custom_emote_chat_panel))
+		// В старых сохранениях обе панели использовали один список.
+		custom_emote_chat_panel = list()
+		copy_missing_custom_emotes(custom_emote_chat_panel, custom_emote_panel)
+	else
+		custom_emote_chat_panel = sanitize_custom_emote_panel(custom_emote_chat_panel)
+	custom_emote_chat_order = sanitize_custom_emote_chat_order(custom_emote_chat_order, custom_emote_chat_panel)
+	custom_emote_sync = sanitize_integer(custom_emote_sync, FALSE, TRUE, FALSE)
 	for(var/emote_name in custom_emote_panel)
 		var/list/entry = custom_emote_panel[emote_name]
 		if(islist(entry) && (entry["group"] == EMOTE_PANEL_UNGROUPED_COLOR_KEY || !(entry["group"] in custom_emote_groups)))
@@ -2505,7 +2696,7 @@ GLOBAL_VAR(player_save_migration_timer)
 		names[slot] = entry?[1]
 		if(!names[slot])
 			continue
-		custom_slot_names[slot] = copytext_char(trimtext(strip_control_chars(sanitize_text(entry[2]))), 1, MAX_NAME_LEN + 1)
+		custom_slot_names[slot] = player_save_slot_name(entry[2])
 	slot_names_cache = names
 	slot_custom_names_cache = custom_slot_names
 	return TRUE
@@ -2526,9 +2717,8 @@ GLOBAL_VAR(player_save_migration_timer)
 /// Публикует удаление в корне, не пересохраняя остальные анкеты.
 /// Если удаляется текущий слот, переключается на первый непустой, а вместо последнего создаёт нового.
 /datum/preferences/proc/delete_character(slot)
-	if(!path)
+	if(!path || !isnum(slot) || !(slot >= 1 && slot <= max_save_slots) || slot != round(slot))
 		return FALSE
-	slot = sanitize_integer(slot, 1, max_save_slots, 1)
 	var/datum/player_save_document/root = open_player_document()
 	if(!root)
 		return FALSE
@@ -2566,6 +2756,9 @@ GLOBAL_VAR(player_save_migration_timer)
 		if(!commit_player_save(S))
 			return FALSE
 		deleted_name = check_name
+	if(slots_joined_as && ("[slot]" in slots_joined_as))
+		// Слот по-прежнему учитывается при респавне, но больше не связан с телом удалённого персонажа.
+		slots_joined_as["[slot]"] = null
 	log_game("Сохранения: [player_save_ckey()] удалил слот [slot] «[deleted_name]».")
 	if(char_queue)
 		deltimer(char_queue)
@@ -2578,7 +2771,8 @@ GLOBAL_VAR(player_save_migration_timer)
 	if(slot == default_slot)
 		var/list/names = player_character_names()
 		if(!islist(names))
-			return FALSE
+			// Deletion was committed; the editor must still refresh after an index error.
+			return TRUE
 		var/new_slot = 0
 		// Ищем ближайший непустой слот
 		for(var/i in 1 to max_save_slots)
@@ -2594,6 +2788,35 @@ GLOBAL_VAR(player_save_migration_timer)
 
 	save_preferences(bypass_cooldown = TRUE, silent = TRUE)
 	return TRUE
+
+// Открываем нужный слот для записи через JSON или адаптер старого сейва.
+/datum/preferences/proc/open_character_save(slot, list/patch_context, existing_only = FALSE)
+	var/key = "character[slot]"
+	if(patch_context)
+		var/datum/player_save_document/root = open_player_document()
+		if(!root)
+			return null
+		if(islist(root.directories))
+			var/datum/player_save_json/account/storage = root.storage
+			var/datum/player_save_character_transaction/transaction = storage.character_transaction(key)
+			if(!transaction)
+				player_save_error(storage.error)
+				return null
+			if(existing_only && !(key in transaction.root.directories))
+				return null
+			if(length(transaction.character.tree) && player_save_version_status(transaction.character.read("version")) == -2)
+				player_save_error("Неподдерживаемая версия слота [slot]; запись заблокирована")
+				return null
+			patch_context["transaction"] = transaction
+			return transaction.character
+	var/savefile/S = open_player_save("/[key]")
+	if(!S || (existing_only && !(key in S.dir)))
+		return null
+	S.cd = "/[key]"
+	if(length(S.dir) && savefile_needs_update(S) == -2)
+		player_save_error("Неподдерживаемая версия слота [slot]; запись заблокирована")
+		return null
+	return S
 
 /datum/preferences/proc/write_character(bypass_cooldown = FALSE, silent = FALSE, export = FALSE, list/patch_context, update_active_preset = TRUE)
 	if(!path && !export)
@@ -2613,33 +2836,14 @@ GLOBAL_VAR(player_save_migration_timer)
 	var/datum/player_save_document/document
 	if(export)
 		S = new
-	else if(patch_context)
-		var/datum/player_save_document/root = open_player_document()
-		if(!root)
-			return FALSE
-		if(islist(root.directories))
-			var/datum/player_save_json/account/storage = get_player_save_storage()
-			var/datum/player_save_character_transaction/transaction = storage.character_transaction("character[default_slot]")
-			if(!transaction)
-				player_save_error(storage.error)
-				return FALSE
-			if(length(transaction.character.tree) && player_save_version_status(transaction.character.read("version")) == -2)
-				player_save_error("Неподдерживаемая версия слота [default_slot]; запись заблокирована")
-				return FALSE
-			patch_context["transaction"] = transaction
-			document = transaction.character
-		else
-			S = open_player_save("/character[default_slot]")
 	else
-		S = open_player_save("/character[default_slot]")
-	if(!S && !document)
-		return FALSE
-	if(!export)
-		if(S)
-			S.cd = "/character[default_slot]"
-			if(length(S.dir) && savefile_needs_update(S) == -2)
-				player_save_error("Неподдерживаемая версия слота [default_slot]; запись заблокирована")
-				return FALSE
+		var/target = open_character_save(default_slot, patch_context)
+		if(!target)
+			return FALSE
+		if(istype(target, /datum/player_save_document))
+			document = target
+		else
+			S = target
 		// Обновляем только активный пресет при реальном сохранении, без смены выбранного лодаута.
 		if(update_active_preset && character_setup_preset_autosave && istext(active_character_preset) && islist(character_presets[active_character_preset]))
 			character_presets[active_character_preset] = capture_character_preset()
@@ -2649,16 +2853,24 @@ GLOBAL_VAR(player_save_migration_timer)
 	//Character
 	WRITE_PLAYER_SAVE(S, document, "real_name", real_name)
 	WRITE_PLAYER_SAVE(S, document, "character_slot_name", character_slot_name)
+	if(!export && !syndimatic_character_id)
+		syndimatic_character_id = rustg_generate_uuid_v4()
+	WRITE_PLAYER_SAVE(S, document, "syndimatic_character_id", syndimatic_character_id)
 	WRITE_PLAYER_SAVE(S, document, "nameless", nameless)
 	WRITE_PLAYER_SAVE(S, document, "custom_species", custom_species)
 	WRITE_PLAYER_SAVE(S, document, "name_is_always_random", be_random_name)
 	WRITE_PLAYER_SAVE(S, document, "body_is_always_random", be_random_body)
 	WRITE_PLAYER_SAVE(S, document, "gender", gender)
 	WRITE_PLAYER_SAVE(S, document, "body_model", features["body_model"])
+	WRITE_PLAYER_SAVE(S, document, "feature_vox_torso", features["vox_body_model"]) // Bluemoon ADD
+	WRITE_PLAYER_SAVE(S, document, "feature_vox_body_color", features["vox_body_color"]) // Bluemoon ADD
+	WRITE_PLAYER_SAVE(S, document, "feature_vox_paradise_skin_tone", features["vox_paradise_skin_tone"]) // Bluemoon ADD
 	WRITE_PLAYER_SAVE(S, document, "body_size", features["body_size"])
+	WRITE_PLAYER_SAVE(S, document, "character_height", features["character_height"])
 	WRITE_PLAYER_SAVE(S, document, "normalized_size", features["normalized_size"])
 	WRITE_PLAYER_SAVE(S, document, "feature_fuzzy", features["fuzzy"])
 	WRITE_PLAYER_SAVE(S, document, "age", age)
+	WRITE_PLAYER_SAVE(S, document, "blood_type", blood_type)
 	WRITE_PLAYER_SAVE(S, document, "hair_color", hair_color)
 	WRITE_PLAYER_SAVE(S, document, "facial_hair_color", facial_hair_color)
 	WRITE_PLAYER_SAVE(S, document, "eye_type", eye_type)
@@ -2678,6 +2890,8 @@ GLOBAL_VAR(player_save_migration_timer)
 	WRITE_PLAYER_SAVE(S, document, "facial_style_name", facial_hair_style)
 	WRITE_PLAYER_SAVE(S, document, "grad_style", grad_style)
 	WRITE_PLAYER_SAVE(S, document, "grad_color", grad_color)
+	WRITE_PLAYER_SAVE(S, document, "hair_paint", hair_paint)
+	WRITE_PLAYER_SAVE(S, document, "facial_hair_paint", facial_hair_paint)
 	WRITE_PLAYER_SAVE(S, document, "underwear", underwear)
 	WRITE_PLAYER_SAVE(S, document, "undie_color", undie_color)
 	WRITE_PLAYER_SAVE(S, document, "undershirt", undershirt)
@@ -2704,7 +2918,6 @@ GLOBAL_VAR(player_save_migration_timer)
 	WRITE_PLAYER_SAVE(S, document, "feature_custom_deathsound"			, features["custom_deathsound"]) // BLUEMOON ADD - пользовательский эмоут смерти
 	WRITE_PLAYER_SAVE(S, document, "feature_mcolor"						, features["mcolor"])
 	WRITE_PLAYER_SAVE(S, document, "feature_lizard_tail"					, features["tail_lizard"])
-	WRITE_PLAYER_SAVE(S, document, "feature_human_tail"					, features["tail_human"])
 	WRITE_PLAYER_SAVE(S, document, "feature_lizard_snout"				, features["snout"])
 	WRITE_PLAYER_SAVE(S, document, "feature_lizard_horns"				, features["horns"])
 	WRITE_PLAYER_SAVE(S, document, "feature_human_ears"					, features["ears"])
@@ -2719,6 +2932,8 @@ GLOBAL_VAR(player_save_migration_timer)
 	WRITE_PLAYER_SAVE(S, document, "feature_insect_wings"				, features["insect_wings"])
 	WRITE_PLAYER_SAVE(S, document, "feature_insect_fluff"				, features["insect_fluff"])
 	WRITE_PLAYER_SAVE(S, document, "feature_insect_markings"				, features["insect_markings"])
+	WRITE_PLAYER_SAVE(S, document, "feature_wings", features["wings"])
+	WRITE_PLAYER_SAVE(S, document, "feature_appearance_paint", features["appearance_paint"])
 	WRITE_PLAYER_SAVE(S, document, "feature_arachnid_legs"				, features["arachnid_legs"])
 	WRITE_PLAYER_SAVE(S, document, "feature_arachnid_spinneret"			, features["arachnid_spinneret"])
 	WRITE_PLAYER_SAVE(S, document, "feature_arachnid_mandibles"			, features["arachnid_mandibles"])
@@ -2730,6 +2945,9 @@ GLOBAL_VAR(player_save_migration_timer)
 	WRITE_PLAYER_SAVE(S, document, "feature_cock_length", features["cock_length"])
 	WRITE_PLAYER_SAVE(S, document, "feature_cock_diameter_ratio", features["cock_diameter_ratio"])
 	WRITE_PLAYER_SAVE(S, document, "feature_cock_dynamic_size", features["cock_dynamic_size"])
+	WRITE_PLAYER_SAVE(S, document, "feature_cock_sprite_size", features["cock_sprite_size"])
+	WRITE_PLAYER_SAVE(S, document, "feature_cock_flaccid_sprite_size", features["cock_flaccid_sprite_size"])
+	WRITE_PLAYER_SAVE(S, document, "feature_cock_erect_sprite_size", features["cock_erect_sprite_size"])
 	WRITE_PLAYER_SAVE(S, document, "feature_cock_flaccid_length", features["cock_flaccid_length"])
 	WRITE_PLAYER_SAVE(S, document, "feature_cock_flaccid_width", features["cock_flaccid_width"])
 	WRITE_PLAYER_SAVE(S, document, "feature_cock_erect_length", features["cock_erect_length"])
@@ -2821,6 +3039,7 @@ GLOBAL_VAR(player_save_migration_timer)
 	WRITE_PLAYER_SAVE(S, document, "alt_titles_preferences", alt_titles_preferences)
 
 	WRITE_PLAYER_SAVE(S, document, "feature_ooc_notes", features["ooc_notes"])
+	WRITE_PLAYER_SAVE(S, document, "feature_auto_borg_headshot", features["auto_borg_headshot"])
 	WRITE_PLAYER_SAVE(S, document, "feature_ass_photo", features["ass_photo"])
 
 	WRITE_PLAYER_SAVE(S, document, "feature_color_scheme", features["color_scheme"])
@@ -2866,10 +3085,12 @@ GLOBAL_VAR(player_save_migration_timer)
 	WRITE_PLAYER_SAVE(S, document, "job_preferences" , job_preferences)
 	WRITE_PLAYER_SAVE(S, document, "hide_ckey"		, hide_ckey)
 
-	// Панель эмоций
+	// Избранные эмоции
 	WRITE_PLAYER_SAVE(S, document, "custom_emote_panel"	, custom_emote_panel)
 	WRITE_PLAYER_SAVE(S, document, "custom_emote_groups"	, custom_emote_groups)
 	WRITE_PLAYER_SAVE(S, document, "custom_emote_chat_order"	, custom_emote_chat_order)
+	WRITE_PLAYER_SAVE(S, document, "custom_emote_chat_panel", custom_emote_chat_panel)
+	WRITE_PLAYER_SAVE(S, document, "custom_emote_sync", custom_emote_sync)
 
 	//Quirks
 	WRITE_PLAYER_SAVE(S, document, "all_quirks"			, all_quirks)
@@ -2889,6 +3110,7 @@ GLOBAL_VAR(player_save_migration_timer)
 	WRITE_PLAYER_SAVE(S, document, "scars3"						, scars_list["3"])
 	WRITE_PLAYER_SAVE(S, document, "scars4"						, scars_list["4"])
 	WRITE_PLAYER_SAVE(S, document, "scars5"						, scars_list["5"])
+	WRITE_PLAYER_SAVE(S, document, "nif_persistent_data", nif_persistent_data)
 	if(islist(modified_limbs))
 		WRITE_PLAYER_SAVE(S, document, "modified_limbs", safe_json_encode(modified_limbs))
 	if(islist(organ_mods))
@@ -2972,6 +3194,61 @@ GLOBAL_VAR(player_save_migration_timer)
 	scars_list[scar_key] = valid_scars
 	save_character()
 	return TRUE
+
+// Пишем только данные смены, чтобы не сохранять за игрока остальные правки анкеты.
+/datum/preferences/proc/save_roundend_character(slot, scar_index, mob/living/carbon/human/ending_human, survived)
+	var/nif_data
+	if(survived)
+		var/obj/item/organ/cyberimp/brain/nif/implant = ending_human.getorganslot(ORGAN_SLOT_BRAIN_NIF)
+		if(istype(implant) && implant.nif_persistence)
+			nif_data = safe_json_encode(implant.get_persistent_data())
+	var/is_selected_slot = slot == "[default_slot]"
+	var/save_scars = ending_human && ending_human == parent?.mob && (!is_selected_slot || persistent_scars)
+	if(!save_scars && is_selected_slot && nif_data == nif_persistent_data)
+		return
+
+	var/list/patch_context = list()
+	var/target = open_character_save(slot, patch_context, existing_only = TRUE)
+	if(!target)
+		return
+	var/datum/player_save_document/document = istype(target, /datum/player_save_document) ? target : null
+	var/savefile/S = document ? null : target
+
+	if(save_scars && !is_selected_slot)
+		var/saved_option
+		READ_PLAYER_SAVE(S, document, "persistent_scars", saved_option)
+		save_scars = sanitize_integer(saved_option)
+	var/scar_data
+	var/scar_key = "scars[scar_index]"
+	var/previous_nif_data
+	READ_PLAYER_SAVE(S, document, "nif_persistent_data", previous_nif_data)
+	var/changed = previous_nif_data != nif_data
+	if(changed)
+		WRITE_PLAYER_SAVE(S, document, "nif_persistent_data", nif_data)
+	if(save_scars)
+		scar_data = ""
+		if(survived && ending_human.all_scars)
+			// Закрываем раны, чтобы учесть их шрамы.
+			for(var/datum/wound/wound as anything in ending_human.all_wounds)
+				wound.remove_wound()
+			scar_data = ending_human.format_scars() || ""
+		var/previous_scars
+		READ_PLAYER_SAVE(S, document, scar_key, previous_scars)
+		if(previous_scars != scar_data)
+			WRITE_PLAYER_SAVE(S, document, scar_key, scar_data)
+			changed = TRUE
+	if(changed)
+		var/datum/player_save_character_transaction/transaction = patch_context["transaction"]
+		if(!commit_character_save(S, slot, transaction))
+			return
+	if(is_selected_slot)
+		nif_persistent_data = nif_data
+		if(save_scars && scars_list["[scar_index]"] != scar_data)
+			var/datum/character_setup/setup = character_setup_ui
+			var/setup_was_saved = setup && setup.saved_character_state == setup.character_state()
+			scars_list["[scar_index]"] = scar_data
+			if(setup_was_saved)
+				setup.record_saved_state()
 
 /datum/preferences/proc/queue_save_char(save_in, silent)
 	if(parent && !silent)

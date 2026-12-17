@@ -9,6 +9,9 @@
 /// Метка частичной копии старого .sav, которую нельзя записывать.
 #define PLAYER_SAVE_LEGACY_VIEW_KEY "__legacy_view"
 
+/// Рост без изменения пропорций спрайта.
+#define CHARACTER_HEIGHT_AVERAGE "Average"
+
 //Preference toggles
 #define SOUND_ADMINHELP		        (1<<0)
 #define SOUND_MIDI				    (1<<1)
@@ -88,6 +91,10 @@
 #define PIXEL_SCALING_1_2X 1.5
 #define PIXEL_SCALING_2X 2
 #define PIXEL_SCALING_3X 3
+
+#define ALT_CLICK_TURF_ALWAYS 0
+#define ALT_CLICK_TURF_ONLY 1
+#define ALT_CLICK_TURF_NEVER 2
 
 #define SCALING_METHOD_NORMAL "normal"
 #define SCALING_METHOD_DISTORT "distort"
