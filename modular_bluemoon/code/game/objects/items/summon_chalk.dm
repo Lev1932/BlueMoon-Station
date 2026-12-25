@@ -60,7 +60,7 @@
 	if(!length(candidates))
 		to_chat(M, span_userdanger("Призывать некого!"))
 		return
-	var/target_info = input(M, "Выберите, кого призвать:", "Призыв") as null|anything in candidates
+	var/target_info = tgui_input_list(M, "Выберите, кого призвать:", "Призыв", candidates)
 	if(!target_info)
 		return
 	try_summon(M, candidates[target_info])
@@ -69,6 +69,9 @@
 	if(QDELETED(candidate) || !candidate.client)
 		return FALSE
 	if(!HAS_TRAIT(candidate, TRAIT_LEWD_SUMMON) || HAS_TRAIT(candidate, TRAIT_LEWD_SUMMONED))
+		return FALSE
+	// Свёрнутый Protean находится внутри своего костюма: призыв вырвет тело из корпуса и оставит без него.
+	if(isprotean(candidate) && candidate.loc == get_protean_modsuit(candidate))
 		return FALSE
 	return !iszombie_infectious(candidate)
 
@@ -158,6 +161,9 @@
 /obj/effect/summon_rune/proc/teleport_summoned(mob/living/carbon/target, pos_to_teleport, switch_summoned = FALSE, transfer_target_items = TRUE)
 	if(!target || !pos_to_teleport)
 		return FALSE
+	// Свёрнутый за время призыва Protean внутри костюма: телепортировать тело отдельно от корпуса нельзя.
+	if(isprotean(target) && target.loc == get_protean_modsuit(target))
+		return FALSE
 	var/summoning = switch_summoned && !HAS_TRAIT_FROM(target, TRAIT_LEWD_SUMMONED, TRAIT_LEWD_SUMMONED)
 	var/datum/antagonist/ghost_role/ghost_cafe/cafe_visitor = target.mind?.has_antag_datum(/datum/antagonist/ghost_role/ghost_cafe)
 	if(summoning && cafe_visitor)
@@ -206,7 +212,10 @@
 		modsuit.conceal(target, target.gloves)
 		if(istype(target.head, /obj/item/clothing/mod_part/head))
 			modsuit.conceal(target, target.head)
-		target.transferItemToLoc(modsuit, src, TRUE)
+		// Собственный костюм Protean — его тело: в руну не увозим, остаётся на спине деактивированным.
+		var/obj/item/mod/control/pre_equipped/protean/protean_suit = astype(modsuit, /obj/item/mod/control/pre_equipped/protean)
+		if(!protean_suit || protean_suit.get_protean() != target)
+			target.transferItemToLoc(modsuit, src, TRUE)
 
 	if(target.back && istype(target.back, /obj/item/storage))
 		target.transferItemToLoc(target.back, src, TRUE)

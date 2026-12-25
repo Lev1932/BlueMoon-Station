@@ -11,7 +11,7 @@
 		return
 	subtler(message)
 
-/mob/living/verb/subtler(message = "" as message)
+/mob/living/verb/subtler(message = "" as message|null)
 	set name = "Subtler Anti-Ghost"
 	set category = "Say"
 	if(GLOB.say_disabled)	//This is here to try to identify lag problems
@@ -37,7 +37,7 @@
 	if(client?.prefs.tgui_input_verbs)
 		message = tgui_input_text(src, "Введите сообщение, которое увидят персонажи в упор к вам. Призраки его не увидят.", "Введите скрытое сообщение", null, MAX_MESSAGE_LEN, TRUE, TRUE)
 	else
-		message = stripped_multiline_input_or_reflect(src, "Введите сообщение, которое увидят персонажи в упор к вам. Призраки его не увидят.", "Введите скрытое сообщение")
+		message = stripped_multiline_input_or_reflect(src, "Введите сообщение, которое увидят персонажи в упор к вам. Призраки его не увидят.", "Введите скрытое сообщение", strict_byond = TRUE)
 
 	clear_typing_indicator()
 	if(!length(message))
@@ -62,7 +62,7 @@
 		return
 	subtler_target(message)
 
-/mob/living/verb/subtler_target(message = "" as message)
+/mob/living/verb/subtler_target(message = "" as message|null)
 	set name = "Subtler Target"
 	set category = "Say"
 	if(GLOB.say_disabled)	//This is dumb but it's here because heehoo copypaste, who the FUCK uses this to identify lag?
@@ -100,7 +100,7 @@
 	if(client?.prefs.tgui_input_verbs)
 		message = tgui_input_text(src, "Опишите действие или событие. Альтернатива эмоции, когда ваша эмоция не должна начинаться с вашего имени.", "Narrate (Player)", null, MAX_MESSAGE_LEN, TRUE, TRUE)
 	else
-		message = stripped_multiline_input_or_reflect(src, "Опишите действие или событие. Альтернатива эмоции, когда ваша эмоция не должна начинаться с вашего имени.", "Narrate (Player)")
+		message = stripped_multiline_input_or_reflect(src, "Опишите действие или событие. Альтернатива эмоции, когда ваша эмоция не должна начинаться с вашего имени.", "Narrate (Player)", strict_byond = TRUE)
 	clear_typing_indicator()
 	if(!length(message))
 		return
@@ -118,7 +118,7 @@
 	if(client?.prefs.tgui_input_verbs)
 		message = tgui_input_text(src, "Опишите действие или событие. Альтернатива эмоции, когда ваша эмоция не должна начинаться с вашего имени. Видно только игрокам поблизости, исключая призраков.", "Narrate Subtler (Player)", null, MAX_MESSAGE_LEN, TRUE, TRUE)
 	else
-		message = stripped_multiline_input_or_reflect(src, "Опишите действие или событие. Альтернатива эмоции, когда ваша эмоция не должна начинаться с вашего имени. Видно только игрокам поблизости, исключая призраков.", "Narrate Subtler (Player)")
+		message = stripped_multiline_input_or_reflect(src, "Опишите действие или событие. Альтернатива эмоции, когда ваша эмоция не должна начинаться с вашего имени. Видно только игрокам поблизости, исключая призраков.", "Narrate Subtler (Player)", strict_byond = TRUE)
 	clear_typing_indicator()
 	if(!length(message))
 		return
@@ -146,7 +146,7 @@
 	if(client?.prefs.tgui_input_verbs)
 		message = tgui_input_text(src, "Здесь можно описать продолжительную (долго длящуюся) деятельность, которая будет отображаться столько, сколько тебе нужно.", "Опиши свою деятельность", "", MAX_MESSAGE_LEN, encode = TRUE)
 	else
-		message = stripped_multiline_input_or_reflect(src, "Здесь можно описать продолжительную (долго длящуюся) деятельность, которая будет отображаться столько, сколько тебе нужно.", "Опиши свою деятельность")
+		message = stripped_multiline_input_or_reflect(src, "Здесь можно описать продолжительную (долго длящуюся) деятельность, которая будет отображаться столько, сколько тебе нужно.", "Опиши свою деятельность", strict_byond = TRUE)
 
 	clear_typing_indicator()
 	if(!length(message))
@@ -244,7 +244,7 @@
 		if(user.client?.prefs.tgui_input_verbs)
 			message = tgui_input_text(user, "Введите сообщение, которое увидят персонажи в упор к вам. Призраки его не увидят.", "Введите скрытое сообщение", null, MAX_MESSAGE_LEN, TRUE, TRUE)
 		else
-			message = stripped_multiline_input_or_reflect(user, "Введите сообщение, которое увидят персонажи в упор к вам. Призраки его не увидят.", "Введите скрытое сообщение")
+			message = stripped_multiline_input_or_reflect(user, "Введите сообщение, которое увидят персонажи в упор к вам. Призраки его не увидят.", "Введите скрытое сообщение", strict_byond = TRUE)
 
 	if(!message)
 		return FALSE
@@ -292,7 +292,7 @@
 				if(MV.contents && MV.contents.len)
 					stack += MV.contents
 
-	user.visible_message(message = message, self_message = message, vision_distance = vision_dist, ignored_mobs = ignored_mobs_list, omni = TRUE, runechat_popup = TRUE, rune_msg = raw_message)
+	user.visible_message(message = message, self_message = message, vision_distance = vision_dist, ignored_mobs = ignored_mobs_list, omni = TRUE, runechat_popup = FALSE, rune_msg = raw_message)
 
 ///////////////// SUBTLE 3: DARE DICE /////////////////
 
@@ -335,7 +335,7 @@
 		if(user.client?.prefs.tgui_input_verbs)
 			message = tgui_input_text(user, "Choose an emote to display.", "Subtler Around Table", null, MAX_MESSAGE_LEN, TRUE, TRUE)
 		else
-			message = stripped_multiline_input_or_reflect(user, "Choose an emote to display.", "Subtler Around Table")
+			message = stripped_multiline_input_or_reflect(user, "Choose an emote to display.", "Subtler Around Table", strict_byond = TRUE)
 
 	if(!message)
 		return FALSE
@@ -371,7 +371,7 @@
 
 	for(var/i in show_to)
 		var/mob/M = i
-		M.receive_emote(user, message, raw_message)
+		M.receive_emote(user, message, raw_message, chat_popup = FALSE)
 
 ///////////////// SUBTLE 4: TARGET /////////////////
 
@@ -469,7 +469,7 @@
 		if(user.client?.prefs.tgui_input_verbs)
 			subtle_emote = tgui_input_text(user, "Введите сообщение, которое увидит, ТОЛЬКО [target_name].", "Введите скрытое сообщение", null, MAX_MESSAGE_LEN, TRUE, TRUE)
 		else
-			subtle_emote = stripped_multiline_input_or_reflect(user, "Введите сообщение, которое увидит, ТОЛЬКО [target_name].", "Введите скрытое сообщение")
+			subtle_emote = stripped_multiline_input_or_reflect(user, "Введите сообщение, которое увидит, ТОЛЬКО [target_name].", "Введите скрытое сообщение", strict_byond = TRUE)
 
 		if(parameters["indicator"]) // Удаляем индикатор
 			user.clear_typing_indicator()
@@ -487,14 +487,14 @@
 
 	// Отправка сообщений
 	if(!QDELETED(target) && get_dist(user, target) <= work_distance)
-		target.receive_emote(user, "[span_nicegreen("Ты замечаешь, как")] [message]", raw_message)
+		target.receive_emote(user, "[span_nicegreen("Ты замечаешь, как")] [message]", raw_message, chat_popup = FALSE)
 		// Логи
 		user.log_message("[message] (SUBTLER-TARGET to [target.name])", LOG_SUBTLER)
 	else
 		to_chat(user, span_alert("[target_name] удали[target.ru_sya()] слишком далеко и не увидел[target.ru_a()] твои действия."))
 		// Логи
 		user.log_message("[message] (SUBTLER-TARGET to [target.name] (unheard))", LOG_SUBTLER)
-	user.receive_emote(user, message, raw_message)
+	user.receive_emote(user, message, raw_message, chat_popup = FALSE)
 
 ///////////////// NARRATE /////////////////
 /datum/emote/sound/human/narrate
@@ -577,7 +577,7 @@
 
 	var/raw_message = user.say_emphasis(message)
 	message = "<span class='name'>([user])</span> <span class='pnarrate'>[raw_message]</span>"
-	user.visible_message(message = message, self_message = message, vision_distance = vision_dist, ignored_mobs = ignored_mobs_list, omni = TRUE, runechat_popup = TRUE, rune_msg = raw_message)
+	user.visible_message(message = message, self_message = message, vision_distance = vision_dist, ignored_mobs = ignored_mobs_list, omni = TRUE, runechat_popup = !subtler, rune_msg = raw_message)
 
 /datum/emote/sound/human/narrate/subtler
 	key = "narrate_subtler"

@@ -52,7 +52,10 @@
 /obj/item/pet_capsule/proc/pet_capsule_triggered(atom/location_atom, is_in_hand = FALSE, mob/user = null)
 	//If pet has not been chosen yet
 	if (!pet_picked && is_in_hand && user != null)
-		new_name = input(user, "Новое Имя:", "Переименуйте своего питомца (Один раз за смену!)")
+		var/chosen_name = tgui_input_text(user, "Новое Имя:", "Переименуйте своего питомца (Один раз за смену!)", trim_input = FALSE)
+		if(isnull(chosen_name))
+			return
+		new_name = chosen_name
 		var/selected_icon = show_radial_menu(loc, loc , pet_icons,  radius = 42, require_near = TRUE)
 		switch(selected_icon)
 			if("Femclaw")
@@ -97,6 +100,8 @@
 		var/turf/targetloc = location_atom
 		stored_pet = new selected_pet(targetloc) //stores reference to the pet to be able to do the recall
 		stored_pet.name = new_name //Apply the customized name
+		// питомец ручной: крупного можно оседлать (мелкого отсекает проверка размера)
+		stored_pet.tame = TRUE
 
 		// smoke & message effect
 		loc.visible_message("<span class='warning'>\The [src] opens, [stored_pet.name] suddenly appearing!</span>")

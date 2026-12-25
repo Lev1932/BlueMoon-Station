@@ -629,17 +629,24 @@
 /**
  * Add a note to the mind datum
  */
-/mob/verb/add_memory_wrapper(msg as message)
+/mob/verb/add_memory_wrapper(msg = null as message|null)
 	set name = "📘 Добавить заметку"
 	set category = "IC"
 
-	msg = input("", "Добавить заметку") as null|message
+	if(!isnull(msg))
+		return add_memory(msg)
+
+	msg = tgui_input_text(usr, "", "Добавить заметку", multiline = TRUE, trim_input = FALSE)
 	if(msg)
 		add_memory(msg)
 
-/mob/verb/add_memory(msg as message)
+/mob/verb/add_memory(msg = null as message|null)
 	set name = "📘 Добавить заметку"
 	set hidden = 1
+	if(isnull(msg))
+		msg = tgui_input_text(src, "Введите заметку для памяти персонажа.", "Добавить заметку", multiline = TRUE, trim_input = FALSE)
+		if(QDELETED(src) || !client || isnull(msg))
+			return
 	if(mind)
 		if (world.time < memory_throttle_time)
 			return
@@ -986,6 +993,8 @@ GLOBAL_VAR_INIT(exploit_warn_spam_prevention, 0)
 	return FALSE
 
 /mob/proc/faction_check_mob(mob/target, exact_match)
+	if(!exact_match && !isnull(target) && HAS_TRAIT(target, TRAIT_NPC_FRIENDLY))
+		return TRUE
 	if(exact_match) //if we need an exact match, we need to do some bullfuckery.
 		var/list/faction_src = faction.Copy()
 		var/list/faction_target = target.faction.Copy()

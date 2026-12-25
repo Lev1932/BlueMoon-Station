@@ -287,10 +287,10 @@
 	)
 
 /obj/effect/proc_holder/spell/targeted/shapeshift/dragon/bitrunning
-	die_with_shapeshifted_form = FALSE
+	die_with_shapeshifted_form = TRUE
 
 /obj/effect/proc_holder/spell/targeted/shapeshift/polar_bear/bitrunning
-	die_with_shapeshifted_form = FALSE
+	die_with_shapeshifted_form = TRUE
 
 /obj/effect/proc_holder/spell/targeted/conjure_item/cheese
 	name = "Summon Cheese"
@@ -610,7 +610,7 @@ GLOBAL_LIST_EMPTY(bitrunning_landmarks)
 	if(isnull(my_area))
 		return
 
-	for (var/turf/area_turf as anything in my_area.contents)
+	for (var/turf/area_turf in my_area.contents)
 		for(var/obj/structure/closet/crate/crate_to_check in area_turf)
 			if(istype(crate_to_check, /obj/structure/closet/crate/secure/bitrunning/encrypted))
 				encrypted_crate = crate_to_check

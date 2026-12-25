@@ -44,6 +44,7 @@
 	name = "protean audio fabricator"
 	desc = "Millions of nanites vibrate in harmony to create the sound you hear."
 	organ_flags = ORGAN_SYNTHETIC | ORGAN_NANOMACHINE
+	reports_ph = FALSE
 
 /obj/item/organ/tongue/cybernetic/protean/Initialize(mapload)
 	. = ..()
@@ -96,7 +97,8 @@
 			COOLDOWN_START(src, starving_message, PROTEAN_WARNING_TIME)
 		return
 	owner.remove_movespeed_modifier(/datum/movespeed_modifier/protean_starvation)
-	var/hunger = metabolism_modifier
+	var/datum/species/protean/protean_species = owner.dna?.species
+	var/hunger = metabolism_modifier * (protean_species?.get_form_metabolism_factor() || 1)
 	if(metal > PROTEAN_REGEN_THRESHOLD)
 		hunger = regenerate_mass(seconds_per_tick, hunger)
 	metal = max(0, metal - metal_max / PROTEAN_METABOLISM_RATE * hunger * seconds_per_tick)

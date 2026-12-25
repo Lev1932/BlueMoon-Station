@@ -1221,7 +1221,7 @@
 	name = "Jruttie Cat"
 	slot = ITEM_SLOT_BACKPACK
 	path = /obj/item/choice_beacon/pet/jruttie
-	ckeywhitelist = list("scramblescream", "nai1ten", "discord980", "alexsandoor")
+	ckeywhitelist = list("scramblescream", "nai1ten", "discord980", "alexsandoor", "dragon9090")
 
 /datum/gear/donator/bm/pet_wertyan
 	name = "Wertyan Mothroach"
@@ -1766,6 +1766,12 @@
 	slot = ITEM_SLOT_BACKPACK
 	path = /obj/item/storage/box/fall_out_kit
 	ckeywhitelist = list("dimofon", "devildeadspace", "mihana964")
+
+/datum/gear/donator/bm/husky_kit
+	name = "Husky gift"
+	slot = ITEM_SLOT_BACKPACK
+	path = /obj/item/storage/box/husky_kit
+	ckeywhitelist = list("shizalrp", "ingvarr3313", "krasler101")
 
 /datum/gear/donator/bm/player_zippo
 	name = "Player Zippo"
@@ -2743,17 +2749,35 @@
 	path = /obj/item/storage/box/melatonin_bola_kit
 	ckeywhitelist = list("melatonin1")
 
-/datum/gear/donator/bm/tau_kit
-	name = "Tau modkits Box"
-	slot = ITEM_SLOT_BACKPACK
-	path = /obj/item/storage/box/tau_box
-	ckeywhitelist = list("modyrator")
-
 /datum/gear/donator/bm/melatonin_disco_shirt
 	name = "Lycanthrope Disco Shirt"
 	slot = ITEM_SLOT_ICLOTHING
 	path = /obj/item/clothing/under/donator/bm/melatonin_disco
 	ckeywhitelist = list("melatonin1")
+
+/datum/gear/donator/bm/melatonin_earrings
+	name = "Silver’s Steel Hoop Earrings."
+	slot = ITEM_SLOT_ACCESSORY
+	path = /obj/item/clothing/ears/earring/melatonin
+	ckeywhitelist = list("melatonin1")
+
+/datum/gear/donator/bm/melatonin_watch
+	name = "RCM Officer's Mechanical Watch"
+	slot = ITEM_SLOT_WRISTS
+	path = /obj/item/clothing/wrists/clockwork_watch/melatonin
+	ckeywhitelist = list("melatonin1")
+
+/datum/gear/donator/bm/melatonin_jukebox
+	name = "Mauer Audio — M-310 \"Daybreak\""
+	slot = ITEM_SLOT_BACKPACK
+	path = /obj/item/jukebox/melatonin
+	ckeywhitelist = list("melatonin1")
+
+/datum/gear/donator/bm/tau_kit
+	name = "Tau modkits Box"
+	slot = ITEM_SLOT_BACKPACK
+	path = /obj/item/storage/box/tau_box
+	ckeywhitelist = list("modyrator")
 
 /datum/gear/donator/bm/sawwr_coat
 	name = "Dark Amber"
@@ -2845,12 +2869,6 @@
 	path = /obj/item/clothing/suit/donator/bm/br_pilotjacket_s5
 	ckeywhitelist = list("hateredsoul", "angelnedemon")
 
-/datum/gear/donator/bm/ataraxia_mask
-	name = "Ataraxia Mask"
-	slot = ITEM_SLOT_MASK
-	path = /obj/item/clothing/mask/gas/syndicate/ataraxia_mask
-	ckeywhitelist = list(DONATE_CKEYS_SHIZA_LRP)
-
 /datum/gear/donator/bm/silver_cuffs
 	name = "Silver Cuffs"
 	slot = ITEM_SLOT_EARS_RIGHT
@@ -2924,6 +2942,13 @@
 	path = /obj/item/clothing/suit/hooded/bm/donator/crimson_circuit
 	ckeywhitelist = list("enc1:hOb3RsHgmc5BCvfEIs_Lltfk4IMcg2UV_gbI_llmb30bu8LDaN5PAA", "enc1:4ZimowauEMt4fry0C58_FvmBp1d2dO61nixPX6AWVsZr4gNz", "enc1:TrveA1jmuZz1TO5jqQyYjmA4nlhd0hX9zDJoqny9AiOGvps")
 
+/datum/gear/donator/bm/light_cycle
+	name = "Light Cycle Baton"
+	slot = ITEM_SLOT_BACKPACK
+	path = /obj/item/light_cycle_baton
+	donator_group_id = DONATOR_GROUP_TIER_2 // Только для спонсоров
+	ckeywhitelist = list("enc1:kAl8a4ftJh113C1FBEoCDqRDvTf12MQ6_1x-7ey3hfHUNQOyvTPrEQ", "enc1:R5YDRQSJ365hYAH3cdRjsNNwAvEn1ZyYW8N_ZvHeNJ_puMgr", "enc1:K0nUEcN3tZI2dT4myGI6dIZH8B-zk6rYDnR4Hm7RmYELjxA")
+
 /datum/gear/donator/bm/cybersun_officer_cloak
 	name = "Cybersun Officer Cloak"
 	slot = ITEM_SLOT_NECK
@@ -2941,4 +2966,11 @@
 	slot = ITEM_SLOT_BACKPACK
 	path = /obj/item/toy/plush/bm/black_fox
 	ckeywhitelist = list("kigachan", "dagran")
+	donator_group_id = null
+
+/datum/gear/donator/bm/electric_whip
+	name = "electric whip"
+	slot = ITEM_SLOT_BACKPACK
+	path = /obj/item/modkit/electric_whip
+	ckeywhitelist = list("shizalrp", "avencores", "krasler101", "ingvar3312")
 	donator_group_id = null

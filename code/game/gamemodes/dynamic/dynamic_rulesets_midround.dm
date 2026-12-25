@@ -54,11 +54,15 @@
 /// или уже стать антагом другой инжекцией - протухший кандидат ронял бы execute() рантаймом.
 /datum/dynamic_ruleset/midround/proc/prune_stale_living_players()
 	for(var/mob/living/player in living_players.Copy())
-		if(QDELETED(player) || player.stat == DEAD || !GET_CLIENT(player) || !player.mind)
+		var/client/player_client = GET_CLIENT(player)
+		if(QDELETED(player) || player.stat == DEAD || !player_client || !player.mind)
 			living_players -= player
 		else if(is_centcom_level(player.z))
 			living_players -= player
 		else if(player.mind.special_role || player.mind.antag_datums?.len > 0 || midround_crew_pick_blocked(player))
+			living_players -= player
+		else if(!has_required_antag_preference(player_client) || (should_use_midround_pref && !(player_client.prefs.toggles & MIDROUND_ANTAG)))
+			// Отбор мог произойти до того, как игрок снял согласие в настройках.
 			living_players -= player
 
 /// Общий безопасный preflight для рулсетов, которые после trim_candidates() кладут всех
@@ -225,6 +229,7 @@
 		poll_header = "[name] ([antag_flag])",
 		poll_alert_pic = /obj/item/card/id/syndicate,
 		additional_jobban = additional_jobban,
+		be_special_stage = ANTAG_STAGE_MIDROUND,
 	)
 
 	if(!length(candidates))
@@ -640,7 +645,7 @@
 
 		if(player.mind && (player.mind.special_role || length(player.mind.antag_datums) > 0))
 			candidates -= player
-	candidates = pollCandidates("Do you want to be a wizard?", antag_flag_override, be_special_flag = antag_flag_override, ignore_category = antag_flag_override, poll_time = 300)
+	candidates = pollCandidates("Do you want to be a wizard?", antag_flag_override, be_special_flag = antag_flag_override, ignore_category = antag_flag_override, poll_time = 300, be_special_stage = ANTAG_STAGE_MIDROUND)
 
 /datum/dynamic_ruleset/midround/wizard/ready(forced = FALSE)
 	if(GLOB.wizardstart.len == 0)
@@ -1183,7 +1188,7 @@
 /datum/dynamic_ruleset/midround/from_ghosts/terror_spiders/execute()
 	spider_type = rand(1,4)
 	required_candidates = spider_types[spider_type]
-	for(var/obj/machinery/atmospherics/components/unary/vent_pump/temp_vent in GLOB.machines)
+	for(var/obj/machinery/atmospherics/components/unary/vent_pump/temp_vent as anything in SSmachines.get_machines_by_type_and_subtypes(/obj/machinery/atmospherics/components/unary/vent_pump))
 		if(QDELETED(temp_vent))
 			continue
 		if(is_station_level(temp_vent.loc.z) && !temp_vent.welded)
